@@ -1,7 +1,8 @@
-name: Build MVFG port
+name: Build MVFG port + Linux tarball
 
-# Builds vodka.exe from the port-mvfg branch (Vodka v0.7.3 + MVFG ported from
-# larpcity/larp PR #98) and uploads it as a workflow artifact.
+# Builds vodka.exe (Windows, MVFG ported from larpcity/larp PR #98 onto the
+# v0.7.3 base) and the native Linux launcher with one shared VODKA_BUILD_ID,
+# then packages vodka-linux-x86_64.tar.gz via linux/package.py.
 
 on:
   push:
@@ -12,7 +13,19 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      build_id: ${{ steps.id.outputs.build_id }}
+      commit: ${{ steps.id.outputs.commit }}
+    steps:
+      - id: id
+        run: |
+          echo "build_id=${GITHUB_SHA:0:12}-20261215010000" >> "$GITHUB_OUTPUT"
+          echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+  build-windows:
+    needs: prep
     runs-on: windows-2025
     timeout-minutes: 45
     defaults:
@@ -42,6 +55,7 @@ jobs:
       - name: Build vodka.exe (MVFG port)
         env:
           DXC: ${{ env.DXC }}
+          VODKA_BUILD_ID: ${{ needs.prep.outputs.build_id }}
         run: |
           $env:RUSTFLAGS = '-C target-cpu=x86-64-v3'
           cargo build --release --locked -p larp
@@ -49,7 +63,88 @@ jobs:
         env:
           DXC: ${{ env.DXC }}
         run: cargo test --release --locked -p larp-gpu dlssfg
+      - name: Check compiled replacement shaders exist
+        run: |
+          if (-not (Test-Path 'target\shader-replace')) { throw 'target/shader-replace missing after build' }
+          Get-ChildItem 'target\shader-replace' | Select-Object -First 5
       - uses: actions/upload-artifact@v4
         with:
-          name: vodka-mvfg
+          name: vodka-exe
           path: target/release/vodka.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shader-replace
+          path: target/shader-replace
+
+  build-launcher:
+    needs: prep
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      VODKA_BUILD_ID: ${{ needs.prep.outputs.build_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install native desktop build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-3-dev \
+            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
+            xvfb xauth dbus-x11 x11-utils
+          npm install --global pnpm@11.21.0
+          rustc --version
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/native-target" >> "$GITHUB_ENV"
+      - name: Build native launcher
+        run: bash linux/build-native.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-launcher
+          path: ${{ env.CARGO_TARGET_DIR }}/release/larp-launcher
+
+  package:
+    needs: [prep, build-windows, build-launcher]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: vodka-exe
+          path: stage
+      - uses: actions/download-artifact@v4
+        with:
+          name: shader-replace
+          path: stage/shader-replace
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-launcher
+          path: native
+      - name: Assemble portable staging and package Linux tarball
+        env:
+          BUILD_ID: ${{ needs.prep.outputs.build_id }}
+          COMMIT: ${{ needs.prep.outputs.commit }}
+        run: |
+          cp LICENSE README.md CHANGELOG.md stage/
+          cp -r licenses linux stage/
+          NATIVE="$(find native -name larp-launcher -type f | head -n 1)"
+          test -n "$NATIVE"
+          SHA="$(sha256sum < "$NATIVE")"
+          python3 -B linux/package.py stage vodka-linux-x86_64.tar.gz \
+            --native "$NATIVE" \
+            --sha256 "${SHA%% *}" \
+            --commit "$COMMIT" \
+            --version 0.7.3 \
+            --build-id "$BUILD_ID"
+          ls -l vodka-linux-x86_64.tar.gz
+          sha256sum vodka-linux-x86_64.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vodka-linux-tarball
+          path: vodka-linux-x86_64.tar.gz
