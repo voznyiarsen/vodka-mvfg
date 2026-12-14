@@ -228,7 +228,7 @@ fn most_now(generator: Generator, offered: u32) -> u32 {
 fn most_for(generator: Generator, offered: u32, said: u32) -> u32 {
     match generator {
         Generator::Dlss => offered.max(said).min(MOST_GENERATED),
-        Generator::Fsr => offered,
+        Generator::Fsr | Generator::Mvfg => offered,
     }
 }
 
@@ -1257,6 +1257,8 @@ struct Made {
     render: [u32; 2],
     /// FSR's creation flags ([`crate::fsrfg::flags`]).
     flags: u32,
+    /// Which generator the feature is made for.
+    generator: Generator,
 }
 
 /// FSR's context, AMD's runtime's, and what it was made for.
@@ -2125,6 +2127,7 @@ pub(crate) fn present(
     let wanted = Made {
         picture,
         render: inputs.render,
+        generator,
         flags: match generator {
             Generator::Fsr => crate::fsrfg::flags(inputs.depth_inverted, inputs.vectors_jittered, inputs.vectors_at_output, format),
             Generator::Dlss | Generator::Mvfg => 0,
