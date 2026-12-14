@@ -1,0 +1,55 @@
+name: Build MVFG port
+
+# Builds vodka.exe from the port-mvfg branch (Vodka v0.7.3 + MVFG ported from
+# larpcity/larp PR #98) and uploads it as a workflow artifact.
+
+on:
+  push:
+    branches: [port-mvfg]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Locate DXC
+        run: |
+          $dxc = Get-Command dxc.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $dxc) {
+            $found = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\dxc.exe" -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending | Select-Object -First 1
+            if ($found) { $dxc = $found }
+          }
+          if ($dxc) {
+            $path = if ($dxc.FullName) { $dxc.FullName } else { $dxc.Path }
+            "DXC=$path" | Out-File -FilePath $env:GITHUB_ENV -Append
+            & $path -help | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "DXC failed to start at '$path'." }
+            Write-Host "DXC: $path"
+          } else {
+            Write-Host "DXC not found; continuing (build may fail at shader steps)."
+          }
+      - name: Build vodka.exe (MVFG port)
+        env:
+          DXC: ${{ env.DXC }}
+        run: |
+          $env:RUSTFLAGS = '-C target-cpu=x86-64-v3'
+          cargo build --release --locked -p larp
+      - name: Test larp-gpu frame-generation code
+        env:
+          DXC: ${{ env.DXC }}
+        run: cargo test --release --locked -p larp-gpu dlssfg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vodka-mvfg
+          path: target/release/vodka.exe
