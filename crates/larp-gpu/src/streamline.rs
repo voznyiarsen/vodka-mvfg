@@ -590,6 +590,17 @@ fn wide(s: &std::ffi::OsStr) -> Vec<u16> {
     s.encode_wide().chain(Some(0)).collect()
 }
 
+/// The part of a Streamline log line that identifies it, without the
+/// bracketed clock/thread/elapsed stamps the SDK prefixes each line with
+/// (`[15-21-10][streamline][error][tid:660][2s:026ms:271us]rsync.cpp:660[...]`):
+/// the same message on the next frame differs only in those stamps.
+fn repeated_key(text: &str) -> &str {
+    match text.find(".cpp:") {
+        Some(at) => &text[at..],
+        None => text,
+    }
+}
+
 unsafe extern "C" fn log_message(kind: u32, message: *const c_char) {
     if message.is_null() {
         return;
@@ -597,6 +608,60 @@ unsafe extern "C" fn log_message(kind: u32, message: *const c_char) {
     // SAFETY: Streamline's terminated message, for the call.
     let text = unsafe { CStr::from_ptr(message) }.to_string_lossy();
     let text = text.trim_end();
+    // The SDK re-emits some lines on every frame (e.g. DLSS-G's rsync
+    // failing to sync dynamic frame-generation params, one ERROR per
+    // present for a whole run). Say a repeated line once, then a count,
+    // as `said` below does for our own calls.
+    {
+        use std::sync::Mutex;
+        use std::time::{Duration, Instant};
+        struct Repeat {
+            key: String,
+            suppressed: u64,
+            since: Instant,
+        }
+        static REPEAT: Mutex<Option<Repeat>> = Mutex::new(None);
+        let key = repeated_key(text);
+        let mut repeated = REPEAT.lock().unwrap_or_else(|e| e.into_inner());
+        match &mut *repeated {
+            Some(repeat) if repeat.key == key => {
+                repeat.suppressed += 1;
+                if repeat.suppressed >= 1000 || repeat.since.elapsed() >= Duration::from_secs(30) {
+                    let suppressed = std::mem::take(&mut repeat.suppressed);
+                    repeat.since = Instant::now();
+                    let summary = format!(
+                        "previous message repeated {suppressed} times (suppressed duplicate): {key}"
+                    );
+                    match kind {
+                        2 => tracing::error!("Streamline: {summary}"),
+                        1 => tracing::warn!("Streamline: {summary}"),
+                        _ => tracing::debug!("Streamline: {summary}"),
+                    }
+                }
+                return;
+            }
+            slot => {
+                if let Some(old) = &*slot {
+                    if old.suppressed > 0 {
+                        let summary = format!(
+                            "previous message repeated {} times (suppressed duplicate): {}",
+                            old.suppressed, old.key
+                        );
+                        match kind {
+                            2 => tracing::error!("Streamline: {summary}"),
+                            1 => tracing::warn!("Streamline: {summary}"),
+                            _ => tracing::debug!("Streamline: {summary}"),
+                        }
+                    }
+                }
+                *slot = Some(Repeat {
+                    key: key.to_owned(),
+                    suppressed: 0,
+                    since: Instant::now(),
+                });
+            }
+        }
+    }
     match kind {
         2 => tracing::error!("Streamline: {text}"),
         1 => tracing::warn!("Streamline: {text}"),
@@ -1308,7 +1373,16 @@ pub(crate) fn dlssg_state() -> Option<(u32, u32, u32)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{dlss_int8_ini, dlss_int8_modes};
+    use super::{dlss_int8_ini, dlss_int8_modes, repeated_key};
+
+    #[test]
+    fn repeated_key_ignores_sdk_stamps() {
+        let a = "[15-21-10][streamline][error][tid:660][2s:026ms:271us]rsync.cpp:660[setDynamicMFGParams] RSYNC: failed with status 1";
+        let b = "[15-22-41][streamline][error][tid:918][2s:1ms:2us]rsync.cpp:660[setDynamicMFGParams] RSYNC: failed with status 1";
+        assert_eq!(repeated_key(a), repeated_key(b));
+        assert!(repeated_key(a).starts_with(".cpp:660"));
+        assert_eq!(repeated_key("plain message"), "plain message");
+    }
 
     #[test]
     fn reflex_marker_optimization_requires_explicit_opt_in() {
