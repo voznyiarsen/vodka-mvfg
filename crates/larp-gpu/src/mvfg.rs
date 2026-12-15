@@ -481,16 +481,22 @@ impl Context {
             // SAFETY: a live resource.
             unsafe { r.GetDesc() }.Format
         };
-        let mut tables = Vec::with_capacity(count);
+        // One GetDesc per input per generation, not per generated frame.
+        let depth_format = format_of(f.depth);
+        let vectors_format = format_of(f.vectors);
+        let depth_a_format = format_of(&depth_a);
+        let vectors_a_format = format_of(&vectors_a);
+        let output_format = write_format(f.format);
+        let mut tables = [D3D12_GPU_DESCRIPTOR_HANDLE { ptr: 0 }; MOST as usize];
         for k in 0..count {
             let slot = (first + k as u32) % TABLES * TABLE;
             let cpu = |at: u32| D3D12_CPU_DESCRIPTOR_HANDLE { ptr: shared.cpu + ((slot + at) * shared.step) as usize };
             srv(&history.picture, f.format, cpu(0));
             srv(f.picture, f.format, cpu(1));
-            srv(f.depth, format_of(f.depth), cpu(2));
-            srv(f.vectors, format_of(f.vectors), cpu(3));
-            srv(&depth_a, format_of(&depth_a), cpu(4));
-            srv(&vectors_a, format_of(&vectors_a), cpu(5));
+            srv(f.depth, depth_format, cpu(2));
+            srv(f.vectors, vectors_format, cpu(3));
+            srv(&depth_a, depth_a_format, cpu(4));
+            srv(&vectors_a, vectors_a_format, cpu(5));
             uav_tex(&self.dilated, DXGI_FORMAT_R16G16B16A16_FLOAT, cpu(6));
             let keys = D3D12_UNORDERED_ACCESS_VIEW_DESC {
                 Format: DXGI_FORMAT_R32_UINT,
@@ -508,8 +514,8 @@ impl Context {
             for (l, level) in self.levels.iter().enumerate() {
                 uav_tex(level, DXGI_FORMAT_R16G16B16A16_FLOAT, cpu(8 + l as u32));
             }
-            uav_tex(&f.outputs[k], write_format(f.format), cpu(15));
-            tables.push(D3D12_GPU_DESCRIPTOR_HANDLE { ptr: shared.gpu + u64::from(slot * shared.step) });
+            uav_tex(&f.outputs[k], output_format, cpu(15));
+            tables[k] = D3D12_GPU_DESCRIPTOR_HANDLE { ptr: shared.gpu + u64::from(slot * shared.step) };
         }
 
         let groups = |s: [u32; 2]| (s[0].div_ceil(8), s[1].div_ceil(8));
@@ -537,7 +543,7 @@ impl Context {
             if !show_b {
                 dispatch(PREP, tables[0], &base, f.render);
             }
-            for (k, &table) in tables.iter().enumerate() {
+            for (k, &table) in tables[..count].iter().enumerate() {
                 let mut c = base;
                 c.t = (k + 1) as f32 / (count + 1) as f32;
                 if !show_b {
