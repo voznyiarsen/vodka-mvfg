@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### MVFG frame generation (this fork)
+- Add **MVFG** as a fourth frame generator (`frame_generator = mvfg`, also `LARP_FRAME_GENERATOR=mvfg`): the layer's own motion-vector frame generator ported from larpcity/larp#98 by Omnicrash, generating up to three frames to each of the title's (4x) on any GPU. Individual cleanup rules can be compared off with `LARP_MVFG_OFF=` (`noshade`, `nogap`, `noedge`, `nofringe`, `nocore`, `noboth`; `mvflip` flips the vectors).
+
+
 ## 0.8.1 - Launcher startup crash fix with mod proxies and native Ultrawide Auto resolution
 
 **Upgrade from v0.8.0.** Keep your shader cache. Zero shader or runtime changes (all 25,904 verified programs and existing driver pipelines stay 100% warm).
