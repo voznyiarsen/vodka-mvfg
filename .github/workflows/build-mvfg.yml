@@ -1,12 +1,12 @@
 name: Build MVFG port + Linux tarball
 
 # Builds vodka.exe (Windows, MVFG ported from larpcity/larp PR #98 onto the
-# v0.7.3 base) and the native Linux launcher with one shared VODKA_BUILD_ID,
+# v0.7.5 base) and the native Linux launcher with one shared VODKA_BUILD_ID,
 # then packages vodka-linux-x86_64.tar.gz via linux/package.py.
 
 on:
   push:
-    branches: [port-mvfg]
+    branches: [port-mvfg, port-mvfg-v075]
   workflow_dispatch:
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
     steps:
       - id: id
         run: |
-          echo "build_id=${GITHUB_SHA:0:12}-20261215010000" >> "$GITHUB_OUTPUT"
+          echo "build_id=${GITHUB_SHA:0:12}-20261215083000" >> "$GITHUB_OUTPUT"
           echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
   build-windows:
@@ -144,7 +144,7 @@ jobs:
             --native "$NATIVE" \
             --sha256 "${SHA%% *}" \
             --commit "$COMMIT" \
-            --version 0.7.3 \
+            --version 0.7.5 \
             --build-id "$BUILD_ID"
           ls -l vodka-linux-x86_64.tar.gz
           sha256sum vodka-linux-x86_64.tar.gz
