@@ -65,6 +65,7 @@ jobs:
         run: |
           cargo test --release --locked -p larp-gpu dlssfg
           cargo test --release --locked -p larp-gpu mvfg
+          cargo test --release --locked -p larp-gpu streamline
       - name: Check compiled replacement shaders exist
         run: |
           if (-not (Test-Path 'target\shader-replace')) { throw 'target/shader-replace missing after build' }
