@@ -1,0 +1,18 @@
+# MVFG port commit list, in cherry-pick order, for scripts/rebase-mvfg.sh.
+# Original SHAs from the port-mvfg-v075 lineage (patches apply by content
+# onto any later upstream base). Append new port commits here (in the order
+# they were made on the port branch) so future rebases include them.
+# Lines starting with # and blank lines are ignored.
+9f05fc6
+2767b57
+4ed676f
+81b2f98
+13f6da3
+524a64b
+d34a2bf
+4f23437
+23ff487
+248c279
+d751133
+5299cfd
+5734b86

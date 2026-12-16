@@ -1,0 +1,43 @@
+name: Rebase MVFG port onto new Vodka release
+
+# Weekly (and on demand): if upstream has a Vodka release with no
+# port-mvfg-v<ver> branch yet, rebase the MVFG port onto it, push the
+# branch, and dispatch the build. No-op when the branch already exists.
+# Scheduled workflows only run from the default branch (main), which is
+# where this file and scripts/rebase-mvfg.sh live.
+
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  rebase:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          # Credentials persist so the script can push the new branch.
+          # (A GITHUB_TOKEN push does not trigger other workflows, hence
+          # the explicit build dispatch below.)
+      - name: Git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Rebase onto latest upstream release
+        id: rebase
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG=$(gh release view --repo skuza-oss/vodka --json tagName --jq .tagName)
+          bash scripts/rebase-mvfg.sh "$TAG" --push
+      - name: Dispatch build
+        if: steps.rebase.outputs.created != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run build-mvfg.yml --ref "${{ steps.rebase.outputs.created }}"
