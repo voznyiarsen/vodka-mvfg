@@ -12,17 +12,22 @@ on:
 permissions:
   contents: read
 
+env:
+  VODKA_VERSION: "0.8.1"
+
 jobs:
   prep:
     runs-on: ubuntu-latest
     outputs:
       build_id: ${{ steps.id.outputs.build_id }}
       commit: ${{ steps.id.outputs.commit }}
+      version: ${{ steps.id.outputs.version }}
     steps:
       - id: id
         run: |
           echo "build_id=${GITHUB_SHA:0:12}-$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
           echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          echo "version=${VODKA_VERSION}" >> "$GITHUB_OUTPUT"
 
   build-windows:
     needs: prep
@@ -157,3 +162,36 @@ jobs:
         with:
           name: vodka-linux-tarball
           path: vodka-linux-x86_64.tar.gz
+
+  release:
+    needs: [prep, build-windows, package]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: vodka-exe
+          path: release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: vodka-linux-tarball
+          path: release
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prep.outputs.version }}
+          BUILD_ID: ${{ needs.prep.outputs.build_id }}
+        run: |
+          set -euo pipefail
+          TAG="v${VERSION}-mvfg"
+          cd release
+          sha256sum vodka.exe vodka-linux-x86_64.tar.gz > SHA256SUMS
+          NOTES="Vodka v${VERSION} with MVFG (Multi-Frame Generation) port (${BUILD_ID})."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber vodka.exe vodka-linux-x86_64.tar.gz SHA256SUMS
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Vodka v${VERSION} + MVFG" --notes "$NOTES"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Vodka v${VERSION} + MVFG" --notes "$NOTES" vodka.exe vodka-linux-x86_64.tar.gz SHA256SUMS
+          fi
