@@ -120,6 +120,7 @@ p = pathlib.Path('.github/workflows/build-mvfg.yml')
 text = p.read_text()
 text = re.sub(r'branches: \[.*\]', f'branches: [{branch}]', text, count=1)
 text = re.sub(r'--version [0-9.]+', f'--version {ver}', text, count=1)
+text = re.sub(r'VODKA_VERSION: "[0-9.]+"', f'VODKA_VERSION: "{ver}"', text, count=1)
 p.write_text(text)
 PY
 git add .github/workflows/build-mvfg.yml
