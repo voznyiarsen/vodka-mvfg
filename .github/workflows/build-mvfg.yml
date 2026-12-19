@@ -147,6 +147,8 @@ jobs:
           cp crates/larp-gpu/d3d12ma/LICENSE.txt stage/licenses/D3D12MA-LICENSE.txt
           cp crates/larp-gpu/d3d12ma/NOTICES.txt stage/licenses/D3D12MA-NOTICES.txt
           cp crates/larp-ultrawide/CREDITS.txt stage/licenses/VI-Ultrawide-CREDITS.txt
+          cp launcher/src/fonts/OFL.txt stage/licenses/Archivo-OFL.txt
+          cp crates/larp-gpu/src/nis/LICENSE.txt stage/licenses/NIS-LICENSE.txt
           NATIVE="$(find native -name larp-launcher -type f | head -n 1)"
           test -n "$NATIVE"
           SHA="$(sha256sum < "$NATIVE")"
