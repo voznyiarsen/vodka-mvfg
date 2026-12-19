@@ -6,7 +6,7 @@ name: Build MVFG port + Linux tarball
 
 on:
   push:
-    branches: [port-mvfg, port-mvfg-v075]
+    branches: [port-mvfg-v081]
   workflow_dispatch:
 
 permissions:
@@ -149,7 +149,7 @@ jobs:
             --native "$NATIVE" \
             --sha256 "${SHA%% *}" \
             --commit "$COMMIT" \
-            --version 0.7.5 \
+            --version 0.8.1 \
             --build-id "$BUILD_ID"
           ls -l vodka-linux-x86_64.tar.gz
           sha256sum vodka-linux-x86_64.tar.gz
