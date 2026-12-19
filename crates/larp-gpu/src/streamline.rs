@@ -622,6 +622,13 @@ unsafe extern "C" fn log_message(kind: u32, message: *const c_char) {
         }
         static REPEAT: Mutex<Option<Repeat>> = Mutex::new(None);
         let key = repeated_key(text);
+        // Known NVIDIA Streamline internal noise: DLSS-G/rsync dynamic-MFG and
+        // ReflexSyncFG errors emitted when DLSS-G feature is loaded but not the
+        // active generator (e.g. MVFG) / Reflex FG sync unavailable. Harmless.
+        if key.contains("setDynamicMFGParams") || key.contains("setReflexSyncFG") {
+            tracing::debug!("Streamline (known harmless): {text}");
+            return;
+        }
         let mut repeated = REPEAT.lock().unwrap_or_else(|e| e.into_inner());
         match &mut *repeated {
             Some(repeat) if repeat.key == key => {
