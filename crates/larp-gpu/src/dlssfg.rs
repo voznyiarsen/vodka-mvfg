@@ -3075,7 +3075,7 @@ mod tests {
     #[test]
     fn transitions_and_shared_only_capture_preserve_live_readers() {
         use super::{Generator, keep_inputs, selected};
-        for generator in Generator::BOTH {
+        for generator in Generator::ALL {
             assert_eq!(selected((generator, 0)), None);
             assert_eq!(selected((generator, 1)), Some(generator));
             for requested in [0, 1] {
