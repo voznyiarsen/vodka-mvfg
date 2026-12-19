@@ -422,6 +422,7 @@ pub(crate) fn dlss_wanted_count() -> u32 {
     match wanted() {
         (Generator::Dlss, count) => count,
         (Generator::Fsr, _) => 0,
+        (Generator::Mvfg, _) => 0,
     }
 }
 
