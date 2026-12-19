@@ -2033,8 +2033,16 @@ pub(crate) fn present(
     let next = selected(target);
     // Resolve the old owner before starting another. Both inactive sides
     // keep draining even on the selected generator's zero-count route.
-    if next != Some(Generator::Dlss) && running() == Some(Generator::Dlss) {
-        streamline_off();
+    if next != Some(Generator::Dlss) {
+        if running() == Some(Generator::Dlss) {
+            streamline_off();
+        } else if crate::streamline::active() {
+            // Keep DLSS-G explicitly off while another generator (MVFG/FSR) or
+            // no generator is selected. Without this, Streamline's loaded
+            // DLSS-G/rsync feature keeps trying to set dynamic MFG params and
+            // logs rsync.cpp:setDynamicMFGParams status 1 on every present.
+            let _ = crate::streamline::dlssg(false, 1);
+        }
     }
     if next != Some(Generator::Fsr) {
         let mut fsr = held(&PRESENTING);
